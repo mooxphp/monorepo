@@ -12,6 +12,7 @@ return [
         'private_repo' => env('MONOREPO_PRIVATE_REPO', 'pro'),
         'default_branch' => env('MONOREPO_DEFAULT_BRANCH', 'main'),
         'api_version' => '2022-11-28',
+        'token' => env('GITHUB_TOKEN'),
     ],
 
     /*
@@ -28,6 +29,11 @@ return [
             'dev' => 'Compatibility release',
             'stable' => 'Compatibility release',
         ],
+        // Comma-separated package folder names to skip in release/split (e.g. "press,other")
+        'exclude' => array_values(array_filter(array_map(
+            static fn (string $name): string => trim($name),
+            explode(',', (string) env('MONOREPO_EXCLUDE_PACKAGES', 'press'))
+        ))),
         // Automatically detect devlink paths if available
         'use_devlink_paths' => env('MONOREPO_USE_DEVLINK_PATHS', true),
     ],

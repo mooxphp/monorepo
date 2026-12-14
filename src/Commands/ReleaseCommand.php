@@ -9,6 +9,8 @@ use Moox\Monorepo\Actions\DiscoverPackagesAction;
 use Moox\Monorepo\Actions\ProcessChangelogAction;
 use Moox\Monorepo\Contracts\GitHubClientInterface;
 use Moox\Monorepo\Contracts\VersionManagerInterface;
+use Moox\Monorepo\DataTransferObjects\PackageChange;
+use Moox\Monorepo\DataTransferObjects\PackageInfo;
 use Moox\Monorepo\DataTransferObjects\ReleaseInfo;
 use Moox\Monorepo\Services\RepositoryCreationService;
 
@@ -57,7 +59,7 @@ class ReleaseCommand extends Command
         }
 
         // Get new version
-        $newVersion = $this->option('version') ?: $this->askForVersion($currentVersion);
+        $newVersion = $this->option('versions') ?: $this->askForVersion($currentVersion);
 
         if (! $this->versionManager->validateVersionFormat($newVersion)) {
             $this->error('Invalid version format. Please use semantic versioning (e.g., 1.2.3)');
@@ -89,7 +91,14 @@ class ReleaseCommand extends Command
             $privatePackages = $this->discoverPackages('private');
         }
 
-        $allPackages = $publicPackages->concat($privatePackages);
+        $allPackages = $this->packageDiscovery->excludePackages(
+            $publicPackages->concat($privatePackages)
+        );
+
+        $excludedNames = $this->packageDiscovery->excludedPackageNames();
+        if ($excludedNames !== []) {
+            $this->warn('⏭️  Excluding packages: '.implode(', ', $excludedNames));
+        }
 
         if ($allPackages->isEmpty()) {
             $this->warn('No packages found to release');
@@ -201,7 +210,7 @@ class ReleaseCommand extends Command
                 $mooxStability = $composerData['extra']['moox-stability'] ?? 'stable';
             }
 
-            return new \Moox\Monorepo\DataTransferObjects\PackageInfo(
+            return new PackageInfo(
                 name: $package['name'],
                 path: '', // No local path since we're getting from GitHub
                 visibility: $type,
@@ -238,7 +247,7 @@ class ReleaseCommand extends Command
             $metadata = $packageChange->metadata;
             $metadata['moox_stability'] = $package->composer['extra']['moox-stability'] ?? 'stable';
 
-            return new \Moox\Monorepo\DataTransferObjects\PackageChange(
+            return new PackageChange(
                 packageName: $packageChange->packageName,
                 changes: $packageChange->changes,
                 releaseMessage: $packageChange->releaseMessage,
@@ -361,7 +370,7 @@ class ReleaseCommand extends Command
             $missingPackages = $missingPackages->concat($privateMissing);
         }
 
-        return $missingPackages;
+        return $this->packageDiscovery->excludePackages($missingPackages);
     }
 
     /**

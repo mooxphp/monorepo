@@ -12,7 +12,8 @@ class DiscoverPackagesAction implements PackageDiscoveryInterface
 {
     public function __construct(
         private GitHubClientInterface $githubClient
-    ) {}
+    ) {
+    }
 
     /**
      * Discover packages by fetching repositories from GitHub and ensuring local folders exist
@@ -122,5 +123,49 @@ class DiscoverPackagesAction implements PackageDiscoveryInterface
     public function existsInOrganization(string $packageName, string $organization): bool
     {
         return $this->githubClient->getRepository($organization, $packageName) !== null;
+    }
+
+    /**
+     * Remove packages listed in monorepo.packages.exclude (by folder/package name).
+     *
+     * @param  Collection<int, PackageInfo>  $packages
+     * @param  list<string>|null  $excluded  Override exclude list (defaults to config)
+     * @return Collection<int, PackageInfo>
+     */
+    public function excludePackages(Collection $packages, ?array $excluded = null): Collection
+    {
+        $excludedNames = $excluded ?? $this->excludedPackageNames();
+
+        if ($excludedNames === []) {
+            return $packages->values();
+        }
+
+        return $packages
+            ->reject(fn (PackageInfo $package): bool => in_array($package->name, $excludedNames, true))
+            ->values();
+    }
+
+    /**
+     * @param  list<mixed>|mixed  $exclude
+     * @return list<string>
+     */
+    public function normalizeExcludedPackageNames(mixed $exclude): array
+    {
+        if (! is_array($exclude)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(
+            static fn (mixed $name): string => is_string($name) ? trim($name) : '',
+            $exclude
+        )));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function excludedPackageNames(): array
+    {
+        return $this->normalizeExcludedPackageNames(config('monorepo.packages.exclude', []));
     }
 }
